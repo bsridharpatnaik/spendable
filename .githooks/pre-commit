@@ -1,0 +1,20 @@
+#!/bin/sh
+# Secret guard for a public repo (D23, NFR-OSS-01). Enable once per clone:
+#   git config core.hooksPath .githooks
+set -e
+
+# Private files are refused whatever .gitignore says.
+blocked=$(git diff --cached --name-only --diff-filter=ACMR |
+  grep -E '\.pfmbackup$|\.jks$|\.keystore$|(^|/)key\.properties$|(^|/)SMS_[^/]*\.xml$|\.sms\.xml$|\.sqlite3?$' || true)
+if [ -n "$blocked" ]; then
+  echo "Refusing to commit private files:"
+  echo "$blocked"
+  exit 1
+fi
+
+if ! command -v gitleaks >/dev/null 2>&1; then
+  echo "gitleaks is not installed, so this commit can't be scanned for secrets."
+  echo "Install it with: brew install gitleaks"
+  exit 1
+fi
+gitleaks git --pre-commit --staged --redact --no-banner

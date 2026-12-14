@@ -1,0 +1,15 @@
+# Never commit real SMS backups or analysis output (private financial data)
+SMS_*.xml
+*.sms.xml
+sms-backup*/
+private/
+
+# Public repo (D23): never commit app backup files or the APK signing key
+*.pfmbackup
+*.jks
+*.keystore
+key.properties
+
+# Phase 1 tool databases hold filtered SMS: keep them outside the repo
+*.sqlite
+*.sqlite3

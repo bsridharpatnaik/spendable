@@ -1,0 +1,11 @@
+targets:
+  $default:
+    builders:
+      drift_dev:
+        options:
+          databases:
+            ledger: lib/src/db/ledger_db.dart
+          sql:
+            dialect: sqlite
+            options:
+              version: "3.45"

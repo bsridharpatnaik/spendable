@@ -1,0 +1,30 @@
+{
+  "accounts": [
+    {"key": "icici", "kind": "savings", "name": "ICICI Savings", "institution": "icici", "masks": ["512"], "minReserve": 10000,
+     "opening": {"at": "2026-10-14T09:00:00+05:30", "available": 62300}},
+    {"key": "kotak", "kind": "savings", "name": "Kotak Savings", "institution": "kotak", "masks": ["918"], "minReserve": 5000,
+     "opening": {"at": "2026-10-14T09:00:00+05:30", "available": 21200}},
+    {"key": "iciciCard", "kind": "card", "name": "ICICI card", "institution": "icici", "statementDay": 30, "dueDay": 18, "payFrom": "icici",
+     "cards": [{"kind": "main", "last4": "6610"}, {"kind": "rupay", "last4": "6627"}],
+     "opening": {"at": "2026-10-14T09:00:00+05:30", "billedUnpaid": 42180, "unbilled": 20000}},
+    {"key": "scapia", "kind": "card", "name": "Scapia", "institution": "federal", "statementDay": 1, "dueDay": 21, "payFrom": "kotak",
+     "cards": [{"kind": "rupay"}, {"kind": "addon", "holder": "Nisha R"}],
+     "opening": {"at": "2026-10-14T09:00:00+05:30", "billedUnpaid": 18640, "unbilled": 0}},
+    {"key": "flexi", "kind": "od", "name": "Bajaj flexi", "institution": "bajaj_finance", "masks": ["P400PSP0123456"], "limit": 500000,
+     "opening": {"at": "2026-10-14T09:00:00+05:30", "outstanding": 50000}}
+  ],
+  "cardEmis": [{"card": "iciciCard", "principal": 60000, "instalment": 10442, "months": 6, "firstPeriod": "2026-11", "rateBps": 1500, "fee": 199}],
+  "emis": [
+    {"name": "Home loan", "lender": "ICICI Bank", "loanRef": "6789", "amount": 64300, "day": 5, "debitAccount": "icici"},
+    {"name": "Housing loan", "lender": "Bajaj Housing", "loanRef": "H401HHL0012345", "amount": 20000, "day": 11, "debitAccount": "icici"}
+  ],
+  "recurring": [
+    {"name": "Electricity", "kind": "bill", "amount": 2340, "frequency": "monthly", "nextDue": "2026-10-22", "payFrom": "icici", "billerRef": "123456789"},
+    {"name": "Health insurance", "kind": "insurance", "amount": 38000, "frequency": "yearly", "nextDue": "2026-11-12", "billerRef": "12345/2026",
+     "setAside": true, "saved": 6708}
+  ],
+  "income": [{"name": "Salary", "fixed": true, "amount": 172000, "rule": "last_working_day", "account": "icici"}],
+  "people": [{"name": "Ravi", "vpas": ["ravi.k@ybl"]}],
+  "udhaar": [{"person": "Ravi", "direction": "given", "amount": 5000, "term": "short", "openedOn": "2026-10-05", "expectedDate": "2026-11-05"}],
+  "verify": {"ICICI Savings": 62300, "ICICI card": 62180}
+}

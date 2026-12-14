@@ -1,0 +1,457 @@
+import 'types.dart';
+
+-- Ledger schema (P01). Two kinds of table:
+--   FACTS   what the user entered, answered or confirmed, plus filtered SMS evidence. Never rebuilt.
+--   DERIVED rebuilt deterministically from the facts by LedgerDb.rebuildDerived (ADR 0002).
+-- Facts point at derived rows only through stable text keys (e.g. 'sms:<fingerprint>'),
+-- never derived ids, so a rebuild or parser replay can't orphan a user decision (C30).
+-- Money: INTEGER paise. Instants: INTEGER UTC ms. Calendar dates: TEXT 'YYYY-MM-DD', Asia/Kolkata.
+-- Config rows are soft-deleted (deleted_at); an edit appends the old row to config_history.
+
+------------------------------------------------------------------------ facts: app state
+
+-- Settings the user changed; defaults live in defaultSettings (docs/features.md §11).
+CREATE TABLE setting (
+  "key" TEXT NOT NULL PRIMARY KEY,
+  value TEXT NOT NULL
+);
+
+-- Per-source reading optimisation, never an acceptance gate (contract §4).
+CREATE TABLE read_position (
+  source_id TEXT NOT NULL PRIMARY KEY,                -- 'inbox' or 'xml:<file id>'
+  source_kind ENUMNAME(SourceKind) NOT NULL,
+  position INTEGER NOT NULL,                          -- inbox message _id or file record index
+  pending_count INTEGER NOT NULL DEFAULT 0,
+  error_count INTEGER NOT NULL DEFAULT 0,
+  updated_at INTEGER NOT NULL MAPPED BY `const UtcMs()`
+);
+
+-- Filtered financial SMS only (D3). OTP, personal and sent SMS never reach this table.
+CREATE TABLE sms (
+  id INTEGER NOT NULL PRIMARY KEY,
+  fingerprint TEXT NOT NULL UNIQUE,                   -- hash(normalised sender + received time + filtered text)
+  sender TEXT NOT NULL,
+  received_at INTEGER NOT NULL MAPPED BY `const UtcMs()`,
+  body TEXT NOT NULL,
+  source_id TEXT NOT NULL,                            -- where it was first seen
+  source_record_id TEXT NOT NULL,
+  read_at INTEGER NOT NULL MAPPED BY `const UtcMs()`
+) AS SmsData;
+
+-- Dropped messages leave counts only: no body, no fingerprint.
+CREATE TABLE ignored_count (
+  source_id TEXT NOT NULL,
+  reason ENUMNAME(IgnoreReason) NOT NULL,
+  message_count INTEGER NOT NULL CHECK (message_count >= 0),
+  PRIMARY KEY (source_id, reason)
+);
+
+------------------------------------------------------------------------ facts: configuration
+
+-- Savings account, card account (= one bill), overdraft / credit line, or cash pocket.
+-- Balances are not stored here: they are derived from anchors and postings.
+CREATE TABLE account (
+  id INTEGER NOT NULL PRIMARY KEY,
+  kind ENUMNAME(AccountKind) NOT NULL,
+  name TEXT NOT NULL,
+  institution TEXT,                                   -- bundled institution id; null for cash
+  currency TEXT NOT NULL DEFAULT 'INR',
+  -- savings
+  min_reserve_paise INTEGER NOT NULL DEFAULT 0 CHECK (min_reserve_paise >= 0),
+  balance_basis ENUMNAME(BalanceBasis),
+  -- card
+  statement_day INTEGER CHECK (statement_day BETWEEN 1 AND 31),
+  due_day INTEGER CHECK (due_day BETWEEN 1 AND 31),   -- confirmed due-date rule
+  due_gap_days INTEGER CHECK (due_gap_days > 0),      -- or an explicitly estimated gap
+  pay_from_account_id INTEGER REFERENCES account(id),
+  limit_mode ENUMNAME(LimitMode),
+  -- card shared limit, or OD limit
+  limit_paise INTEGER CHECK (limit_paise >= 0),
+  -- OD
+  interest_rate_bps INTEGER CHECK (interest_rate_bps >= 0),
+  learned_rate_bps INTEGER CHECK (learned_rate_bps >= 0),
+  interest_day INTEGER CHECK (interest_day BETWEEN 1 AND 31),
+  interest_to_account_id INTEGER REFERENCES account(id), -- null = interest is added to the OD balance
+  created_at INTEGER NOT NULL MAPPED BY `const UtcMs()`,
+  deleted_at INTEGER MAPPED BY `const UtcMs()`,
+  CHECK (kind <> 'card' OR (statement_day IS NOT NULL AND limit_mode IS NOT NULL
+                            AND (due_day IS NOT NULL OR due_gap_days IS NOT NULL))),
+  CHECK (kind <> 'od' OR limit_paise IS NOT NULL)
+);
+
+-- Masked identifiers as banks print them, effective-dated (contract §1).
+CREATE TABLE account_alias (
+  id INTEGER NOT NULL PRIMARY KEY,
+  account_id INTEGER NOT NULL REFERENCES account(id),
+  mask TEXT NOT NULL,                                 -- e.g. last digits or loan reference
+  valid_from TEXT,                                    -- null = from the start
+  valid_to TEXT
+) AS AccountAliasData;
+
+-- A card on a card account. Spends on any card go to that account's bill (FR-CARD-01).
+-- A replaced card gets valid_to; its history stays on the account.
+CREATE TABLE card (
+  id INTEGER NOT NULL PRIMARY KEY,
+  account_id INTEGER NOT NULL REFERENCES account(id),
+  kind ENUMNAME(CardKind) NOT NULL,
+  last4 TEXT,
+  holder_name TEXT,                                   -- add-on holder
+  own_limit_paise INTEGER CHECK (own_limit_paise >= 0),
+  valid_from TEXT,
+  valid_to TEXT,
+  created_at INTEGER NOT NULL MAPPED BY `const UtcMs()`,
+  deleted_at INTEGER MAPPED BY `const UtcMs()`
+);
+
+-- Only the EMI is tracked, never the loan (D13).
+CREATE TABLE emi (
+  id INTEGER NOT NULL PRIMARY KEY,
+  name TEXT NOT NULL,
+  lender TEXT,
+  loan_ref TEXT,                                      -- for matching SMS only
+  amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
+  day_of_month INTEGER NOT NULL CHECK (day_of_month BETWEEN 1 AND 31),
+  debit_account_id INTEGER NOT NULL REFERENCES account(id),
+  last_month TEXT,                                    -- 'YYYY-MM'
+  created_at INTEGER NOT NULL MAPPED BY `const UtcMs()`,
+  deleted_at INTEGER MAPPED BY `const UtcMs()`
+);
+
+-- Card purchase converted to EMI; outstanding principal stays tracked (FR-CARD-09).
+-- Missing instalment or tenor stays null and goes to review, never guessed.
+CREATE TABLE card_emi_plan (
+  id INTEGER NOT NULL PRIMARY KEY,
+  account_id INTEGER NOT NULL REFERENCES account(id),
+  purchase_txn_key TEXT,
+  principal_paise INTEGER NOT NULL CHECK (principal_paise > 0),
+  instalment_paise INTEGER CHECK (instalment_paise > 0),
+  months_total INTEGER CHECK (months_total > 0),
+  first_period TEXT,                                  -- 'YYYY-MM' of the first billed instalment
+  rate_bps INTEGER CHECK (rate_bps >= 0),             -- yearly interest; GST on each month's interest is billed with it
+  fee_paise INTEGER CHECK (fee_paise >= 0),           -- one-off processing fee before GST, billed with the first instalment
+  created_at INTEGER NOT NULL MAPPED BY `const UtcMs()`,
+  deleted_at INTEGER MAPPED BY `const UtcMs()`
+);
+
+-- Monthly, quarterly, yearly or every-N-days payments (FR-CFG-07).
+CREATE TABLE recurring_item (
+  id INTEGER NOT NULL PRIMARY KEY,
+  name TEXT NOT NULL,
+  kind ENUMNAME(RecurringKind) NOT NULL,
+  amount_paise INTEGER NOT NULL CHECK (amount_paise >= 0), -- expected amount
+  frequency ENUMNAME(Frequency) NOT NULL,
+  every_days INTEGER CHECK (every_days > 0),
+  next_due TEXT NOT NULL,
+  pay_from_account_id INTEGER REFERENCES account(id),
+  biller_ref TEXT,                                    -- consumer no., policy no., folio
+  set_aside BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at INTEGER NOT NULL MAPPED BY `const UtcMs()`,
+  deleted_at INTEGER MAPPED BY `const UtcMs()`,
+  CHECK (frequency <> 'customDays' OR every_days IS NOT NULL)
+);
+
+-- The maximum is a ceiling, not a bill; revoking stops the rail, not the obligation (FR-REC-04).
+CREATE TABLE mandate (
+  id INTEGER NOT NULL PRIMARY KEY,
+  merchant TEXT NOT NULL,
+  rail ENUMNAME(PaymentRail) NOT NULL,
+  max_amount_paise INTEGER CHECK (max_amount_paise > 0),
+  account_id INTEGER REFERENCES account(id),          -- savings or card account it debits
+  recurring_item_id INTEGER REFERENCES recurring_item(id),
+  emi_id INTEGER REFERENCES emi(id),
+  revoked_on TEXT,
+  created_at INTEGER NOT NULL MAPPED BY `const UtcMs()`,
+  deleted_at INTEGER MAPPED BY `const UtcMs()`
+);
+
+-- Fixed income plans the cycle; variable income counts once received (D4).
+CREATE TABLE income_source (
+  id INTEGER NOT NULL PRIMARY KEY,
+  name TEXT NOT NULL,
+  fixed BOOLEAN NOT NULL,
+  amount_paise INTEGER CHECK (amount_paise > 0),
+  date_rule TEXT NOT NULL,                            -- e.g. 'last_working_day'
+  account_id INTEGER NOT NULL REFERENCES account(id),
+  created_at INTEGER NOT NULL MAPPED BY `const UtcMs()`,
+  deleted_at INTEGER MAPPED BY `const UtcMs()`,
+  CHECK (NOT fixed OR amount_paise IS NOT NULL)
+);
+
+-- A person, or "Office" for work spends to collect.
+CREATE TABLE person (
+  id INTEGER NOT NULL PRIMARY KEY,
+  name TEXT NOT NULL,
+  created_at INTEGER NOT NULL MAPPED BY `const UtcMs()`,
+  deleted_at INTEGER MAPPED BY `const UtcMs()`
+);
+
+-- How banks print a person. Identity only, never transaction purpose (FR-UDH-02).
+CREATE TABLE person_alias (
+  id INTEGER NOT NULL PRIMARY KEY,
+  person_id INTEGER NOT NULL REFERENCES person(id),
+  kind ENUMNAME(AliasKind) NOT NULL,
+  value TEXT NOT NULL,
+  UNIQUE (person_id, kind, value)
+) AS PersonAliasData;
+
+-- Part of a transaction spent for someone else, to collect back (FR-SFO-01).
+-- The full spend still counts against cash and card debt (BR-08).
+CREATE TABLE share (
+  id INTEGER NOT NULL PRIMARY KEY,
+  txn_key TEXT NOT NULL,
+  person_id INTEGER NOT NULL REFERENCES person(id),
+  amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
+  state ENUMNAME(ShareState) NOT NULL,
+  created_at INTEGER NOT NULL MAPPED BY `const UtcMs()`,
+  deleted_at INTEGER MAPPED BY `const UtcMs()`
+);
+
+-- Money lent (given) or borrowed (taken). A record with no funding_txn_key moves no cash (BR-07).
+CREATE TABLE udhaar (
+  id INTEGER NOT NULL PRIMARY KEY,
+  person_id INTEGER NOT NULL REFERENCES person(id),
+  direction ENUMNAME(UdhaarDirection) NOT NULL,
+  amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
+  term ENUMNAME(UdhaarTerm) NOT NULL,
+  return_now BOOLEAN NOT NULL DEFAULT FALSE,
+  expected_date TEXT,
+  opened_on TEXT NOT NULL,
+  funding_txn_key TEXT,
+  share_id INTEGER REFERENCES share(id),              -- converted from a share (FR-SFO-05)
+  note TEXT,
+  created_at INTEGER NOT NULL MAPPED BY `const UtcMs()`,
+  deleted_at INTEGER MAPPED BY `const UtcMs()`,
+  CHECK (NOT return_now OR direction = 'taken')
+);
+
+-- Money saved for yearly bills (FR-REC-03). Payments that use it up are derived.
+CREATE TABLE reserve_entry (
+  id INTEGER NOT NULL PRIMARY KEY,
+  recurring_item_id INTEGER NOT NULL REFERENCES recurring_item(id),
+  kind ENUMNAME(ReserveEntryKind) NOT NULL,
+  amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
+  effective_on TEXT NOT NULL,
+  created_at INTEGER NOT NULL MAPPED BY `const UtcMs()`,
+  deleted_at INTEGER MAPPED BY `const UtcMs()`
+);
+
+-- Confirmed starting balances and manual corrections: as-of anchors (contract §3).
+-- A pre-filled SMS balance is only stored once the user confirms it (FR-SET-02a).
+-- Amount is as the bank shows it for that basis: balances signed (negative = overdrawn),
+-- debt figures (billed unpaid, unbilled, outstanding, EMI principal) positive.
+CREATE TABLE balance_anchor (
+  id INTEGER NOT NULL PRIMARY KEY,
+  account_id INTEGER NOT NULL REFERENCES account(id),
+  kind ENUMNAME(AnchorKind) NOT NULL,
+  basis ENUMNAME(BalanceBasis) NOT NULL,
+  amount_paise INTEGER NOT NULL,
+  effective_at INTEGER NOT NULL MAPPED BY `const UtcMs()`,
+  provenance ENUMNAME(Provenance) NOT NULL,
+  suggested_from_sms_id INTEGER REFERENCES sms(id),
+  created_at INTEGER NOT NULL MAPPED BY `const UtcMs()`,
+  deleted_at INTEGER MAPPED BY `const UtcMs()`
+);
+
+-- Money events the user entered: a missing transaction or payment (txn), an edited
+-- unbilled total, or an actual card bill (amount = total). Never deleted automatically.
+CREATE TABLE manual_entry (
+  id INTEGER NOT NULL PRIMARY KEY,
+  kind ENUMNAME(ManualKind) NOT NULL,
+  account_id INTEGER NOT NULL REFERENCES account(id),
+  card_id INTEGER REFERENCES card(id),
+  direction ENUMNAME(Direction),                      -- txn: money into or out of account_id
+  amount_paise INTEGER NOT NULL CHECK (amount_paise >= 0),
+  event_on TEXT NOT NULL,
+  counter_account_id INTEGER REFERENCES account(id),  -- own account on the other side
+  person_id INTEGER REFERENCES person(id),
+  occurrence_key TEXT,                                -- bill or EMI occurrence this pays
+  counterparty TEXT,
+  category TEXT,
+  note TEXT,
+  statement_date TEXT,                                -- cardBill
+  min_due_paise INTEGER CHECK (min_due_paise >= 0),   -- cardBill
+  due_date TEXT,                                      -- cardBill
+  supersedes_id INTEGER REFERENCES manual_entry(id),  -- an edit points at the entry it replaces
+  created_at INTEGER NOT NULL MAPPED BY `const UtcMs()`,
+  deleted_at INTEGER MAPPED BY `const UtcMs()`,
+  CHECK (kind <> 'txn' OR (direction IS NOT NULL AND amount_paise > 0))
+);
+
+-- Answers to review questions and conflicts. Append-only: the latest answer that
+-- isn't undone wins. subject_key survives rebuilds, e.g. 'sms:<fingerprint>:category'.
+CREATE TABLE user_answer (
+  id INTEGER NOT NULL PRIMARY KEY,
+  subject_key TEXT NOT NULL,
+  answer TEXT NOT NULL,                               -- JSON
+  answered_at INTEGER NOT NULL MAPPED BY `const UtcMs()`,
+  undone_at INTEGER MAPPED BY `const UtcMs()`
+);
+
+CREATE INDEX user_answer_subject ON user_answer (subject_key);
+
+-- Local opt-in rules from corrections. They never change bundled templates (FR-PARSE-08).
+CREATE TABLE learned_rule (
+  id INTEGER NOT NULL PRIMARY KEY,
+  kind ENUMNAME(RuleKind) NOT NULL,
+  match_json TEXT NOT NULL,
+  action_json TEXT NOT NULL,
+  created_at INTEGER NOT NULL MAPPED BY `const UtcMs()`,
+  deleted_at INTEGER MAPPED BY `const UtcMs()`
+);
+
+-- Earlier versions of edited config rows (FR-CFG-11).
+CREATE TABLE config_history (
+  id INTEGER NOT NULL PRIMARY KEY,
+  entity TEXT NOT NULL,                               -- config table name
+  row_id INTEGER NOT NULL,
+  row_json TEXT NOT NULL,
+  valid_until INTEGER NOT NULL MAPPED BY `const UtcMs()`
+);
+
+------------------------------------------------------------------------ derived
+-- The same fact always derives the same effect_key, so a replay replaces effects
+-- instead of adding a second one.
+
+-- One real-world money movement; several events can support it (FR-PARSE-06).
+CREATE TABLE economic_txn (
+  id INTEGER NOT NULL PRIMARY KEY,
+  effect_key TEXT NOT NULL UNIQUE,
+  kind ENUMNAME(TxnKind) NOT NULL,
+  status ENUMNAME(TxnStatus) NOT NULL,
+  amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
+  currency TEXT NOT NULL DEFAULT 'INR',
+  event_at INTEGER NOT NULL MAPPED BY `const UtcMs()`,
+  local_date TEXT NOT NULL,
+  merchant TEXT,
+  category TEXT,
+  person_id INTEGER REFERENCES person(id),
+  reverses_id INTEGER REFERENCES economic_txn(id)     -- compensation link (contract §1)
+);
+
+-- v2: without it, clearing this table on every rebuild checked each row's self-reference by
+-- scanning the whole table (25k SMS: ~7 s of a ~9 s save).
+CREATE INDEX economic_txn_reverses ON economic_txn (reverses_id);
+
+-- Parsed evidence from one SMS or manual entry; GAP events have neither (EventType in types.dart).
+CREATE TABLE event (
+  id INTEGER NOT NULL PRIMARY KEY,
+  effect_key TEXT NOT NULL UNIQUE,
+  sms_id INTEGER REFERENCES sms(id),
+  manual_entry_id INTEGER REFERENCES manual_entry(id),
+  txn_id INTEGER REFERENCES economic_txn(id),
+  account_id INTEGER REFERENCES account(id),          -- resolved owner, when unique
+  card_id INTEGER REFERENCES card(id),
+  person_id INTEGER REFERENCES person(id),
+  type ENUMNAME(EventType) NOT NULL,
+  status ENUMNAME(EventStatus) NOT NULL,
+  parser_version INTEGER NOT NULL,
+  template_id TEXT,
+  confidence REAL,
+  detail TEXT,                                        -- e.g. card status 'blocked', cashback 'earned'
+  institution TEXT,
+  sender_header TEXT,
+  amount_paise INTEGER CHECK (amount_paise >= 0),
+  currency TEXT NOT NULL DEFAULT 'INR',
+  fx_amount_minor INTEGER,
+  fx_currency TEXT,
+  txn_date TEXT,
+  txn_at INTEGER MAPPED BY `const UtcMs()`,
+  account_mask TEXT,
+  card_mask TEXT,
+  card_variant TEXT,
+  holder_name TEXT,
+  counterparty_raw TEXT,
+  counterparty_vpa TEXT,
+  merchant TEXT,
+  ref_no TEXT,
+  balance_paise INTEGER,                              -- signed: CR positive, DR negative
+  available_limit_paise INTEGER,
+  total_due_paise INTEGER,
+  min_due_paise INTEGER,
+  due_date TEXT,
+  statement_date TEXT,
+  period TEXT,
+  loan_ref TEXT,
+  biller_ref TEXT,                                    -- consumer no., policy no., folio
+  CHECK ((sms_id IS NOT NULL) + (manual_entry_id IS NOT NULL) <= 1)
+);
+
+-- Signed change to one account, asset convention: card and OD balances go negative as
+-- debt grows. A bank → card payment is two postings on one txn (contract §1).
+CREATE TABLE posting (
+  id INTEGER NOT NULL PRIMARY KEY,
+  effect_key TEXT NOT NULL UNIQUE,
+  txn_id INTEGER NOT NULL REFERENCES economic_txn(id),
+  account_id INTEGER NOT NULL REFERENCES account(id),
+  card_id INTEGER REFERENCES card(id),
+  amount_paise INTEGER NOT NULL CHECK (amount_paise <> 0),
+  event_at INTEGER NOT NULL MAPPED BY `const UtcMs()`,
+  local_date TEXT NOT NULL
+);
+
+-- A balance an SMS reported at an instant (FR-ACC-01). Same amount convention as balance_anchor.
+CREATE TABLE balance_snapshot (
+  id INTEGER NOT NULL PRIMARY KEY,
+  effect_key TEXT NOT NULL UNIQUE,
+  account_id INTEGER NOT NULL REFERENCES account(id),
+  event_id INTEGER NOT NULL REFERENCES event(id),
+  basis ENUMNAME(BalanceBasis) NOT NULL,
+  amount_paise INTEGER NOT NULL,
+  effective_at INTEGER NOT NULL MAPPED BY `const UtcMs()`
+);
+
+-- Money on hold, or a credit not usable yet (cheque); excluded from usable cash once (FR-ACC-02).
+CREATE TABLE hold (
+  id INTEGER NOT NULL PRIMARY KEY,
+  effect_key TEXT NOT NULL UNIQUE,
+  account_id INTEGER NOT NULL REFERENCES account(id),
+  kind ENUMNAME(HoldKind) NOT NULL,
+  amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
+  placed_at INTEGER NOT NULL MAPPED BY `const UtcMs()`,
+  released_at INTEGER MAPPED BY `const UtcMs()`
+);
+
+-- One bill, EMI, interest charge, repayment or notified debit due for one period. Schedule,
+-- mandate, notice, bill and payment all link here, so it is deducted once (contract §7).
+-- account_id = the card account (cardBill) or OD account (odInterest).
+CREATE TABLE occurrence (
+  id INTEGER NOT NULL PRIMARY KEY,
+  effect_key TEXT NOT NULL UNIQUE,
+  kind ENUMNAME(OccurrenceKind) NOT NULL,
+  emi_id INTEGER REFERENCES emi(id),
+  recurring_item_id INTEGER REFERENCES recurring_item(id),
+  account_id INTEGER REFERENCES account(id),
+  udhaar_id INTEGER REFERENCES udhaar(id),
+  label TEXT,                                         -- notice: who will debit
+  pay_from_account_id INTEGER REFERENCES account(id),
+  period TEXT NOT NULL,
+  amount_paise INTEGER NOT NULL CHECK (amount_paise >= 0),
+  paid_paise INTEGER NOT NULL DEFAULT 0 CHECK (paid_paise >= 0),
+  estimated BOOLEAN NOT NULL,
+  min_due_paise INTEGER CHECK (min_due_paise >= 0),
+  statement_date TEXT,
+  due_date TEXT NOT NULL,
+  state ENUMNAME(OccurrenceState) NOT NULL,
+  CHECK ((emi_id IS NOT NULL) + (recurring_item_id IS NOT NULL) + (account_id IS NOT NULL) + (udhaar_id IS NOT NULL)
+         = CASE kind WHEN 'notice' THEN 0 ELSE 1 END)
+);
+
+-- Part of a payment or collection applied to one occurrence, share or udhaar.
+CREATE TABLE allocation (
+  id INTEGER NOT NULL PRIMARY KEY,
+  effect_key TEXT NOT NULL UNIQUE,
+  txn_id INTEGER NOT NULL REFERENCES economic_txn(id),
+  occurrence_id INTEGER REFERENCES occurrence(id),
+  share_id INTEGER REFERENCES share(id),
+  udhaar_id INTEGER REFERENCES udhaar(id),
+  amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
+  CHECK ((occurrence_id IS NOT NULL) + (share_id IS NOT NULL) + (udhaar_id IS NOT NULL) = 1)
+);
+
+-- A question the engine couldn't answer itself; the answer is in user_answer under subject_key.
+CREATE TABLE review_item (
+  id INTEGER NOT NULL PRIMARY KEY,
+  subject_key TEXT NOT NULL UNIQUE,
+  kind ENUMNAME(ReviewKind) NOT NULL,
+  payload TEXT NOT NULL                               -- JSON
+);
