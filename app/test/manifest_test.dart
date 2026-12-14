@@ -50,5 +50,6 @@ void checkManifest(String xml) {
   expect(RegExp(r'SmsReceiver.*?<intent-filter[^>]*android:priority="999"', dotAll: true).hasMatch(xml), isTrue);
   expect(RegExp(r'<service[^>]*SmsJob[^>]*>', dotAll: true).firstMatch(xml)![0], contains('BIND_JOB_SERVICE'));
   expect(xml, contains('android:allowBackup="false"'));
+  expect(xml, contains('android:label="Spendable"'));
   expect(xml, contains('android:dataExtractionRules="@xml/data_extraction_rules"'));
 }

@@ -1,6 +1,6 @@
-# Money: the Android app
+# Spendable: the Android app
 
-Flutter app for Android phones, shown as **Money** on the phone (package `dev.pfm.pfm_app`). The money logic is the [`engine/`](../engine) package; this app reads the SMS inbox, stores everything in one SQLite file in app-private storage and shows the engine's numbers. No INTERNET permission in the release build, Android backup off, phone lock on open (ADR 0002). It opens on the numbers saved after the last rebuild while it reads new SMS, and can notify about each new bank SMS (ADR 0003). What each screen does: [docs/features.md](../docs/features.md).
+Flutter app for Android phones, shown as **Spendable** on the phone (package `dev.pfm.pfm_app`, kept from when it was called Money so updates install over it and keep its data). The money logic is the [`engine/`](../engine) package; this app reads the SMS inbox, stores everything in one SQLite file in app-private storage and shows the engine's numbers. No INTERNET permission in the release build, Android backup off, phone lock on open (ADR 0002). It opens on the numbers saved after the last rebuild while it reads new SMS, and can notify about each new bank SMS (ADR 0003). What each screen does: [docs/features.md](../docs/features.md).
 
 ## Build and install
 

@@ -2,7 +2,7 @@
 
 ## Purpose and status
 
-A personal tracker of cash and debts: an Android app ("Money") for me, which friends may later install as their own copy. Data is local by default: no server, login or hosting. Users can explicitly export an encrypted backup, unencrypted CSV or sanitized message shape. An optional on-phone notification tells the owner about each new bank SMS (ADR 0003). The headline is **Spendable until salary**, worked out only from money actually in the accounts. Money people owe me is shown separately.
+A personal tracker of cash and debts: an Android app ("Spendable", formerly "Money") for me, which friends may later install as their own copy. Data is local by default: no server, login or hosting. Users can explicitly export an encrypted backup, unencrypted CSV or sanitized message shape. An optional on-phone notification tells the owner about each new bank SMS (ADR 0003). The headline is **Spendable until salary**, worked out only from money actually in the accounts. Money people owe me is shown separately.
 
 Status 2026-10-17: the engine (`engine/`), Mac tool (`tools/`) and Android app (`app/`) are implemented in the current working tree. A release APK was built, installed and launched on the owner's connected Android phone. This confirms install and launch, not every device flow. Do not infer branch merge or commit status from this guide. See [docs/roadmap.md](docs/roadmap.md) for remaining beta work. The repo is public and open source under AGPL-3.0 (`LICENSE`).
 

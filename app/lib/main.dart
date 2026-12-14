@@ -46,7 +46,7 @@ class MoneyApp extends StatelessWidget {
   Widget build(BuildContext context) => Model(
     model: model,
     child: MaterialApp(
-      title: 'Money',
+      title: 'Spendable',
       debugShowCheckedModeBanner: false,
       theme: theme(Brightness.light),
       darkTheme: theme(Brightness.dark),

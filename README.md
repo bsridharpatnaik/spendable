@@ -3,7 +3,7 @@
 > [!WARNING]
 > **Made with zero manual code: 100% written by Claude (Anthropic's AI).** I directed the work, but no line of code here was written by hand. It has automated tests, but it has not been reviewed or audited by a professional. **Use it at your own risk.** It handles money and reads your SMS, so check its numbers against your bank apps before you rely on them. It is not financial advice, and it comes with no warranty (see [LICENSE](LICENSE)).
 
-An Android app (shown as **Money** on the phone) that answers one question: **how much can I really spend until my next salary?** It reads bank and card SMS on the phone and works out card bills (billed and not billed yet), EMIs, monthly and yearly bills, overdrafts and udhaar. The figure counts only money that is actually in your accounts. Money people owe you is shown separately.
+An Android app (shown as **Spendable** on the phone) that answers one question: **how much can I really spend until my next salary?** It reads bank and card SMS on the phone and works out card bills (billed and not billed yet), EMIs, monthly and yearly bills, overdrafts and udhaar. The figure counts only money that is actually in your accounts. Money people owe you is shown separately.
 
 Everything stays on the phone: there is no server, no login and no INTERNET permission. Data leaves only when you export it yourself: an encrypted backup, a CSV, or a message shape with the digits and names removed.
 

@@ -124,7 +124,7 @@ class Bridge(private val ctx: Context) {
         )
         val public = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_notify)
-            .setContentTitle("Money")
+            .setContentTitle("Spendable")
             .setContentText("A new bank SMS was counted")
             .build()
         val n = NotificationCompat.Builder(ctx, CHANNEL)

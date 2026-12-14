@@ -65,7 +65,7 @@ class _AppLockState extends State<AppLock> {
     try {
       if (!await _auth.isDeviceSupported()) {
         next = _Lock.noScreenLock;
-      } else if (await _auth.authenticate(localizedReason: 'Unlock Money')) {
+      } else if (await _auth.authenticate(localizedReason: 'Unlock Spendable')) {
         next = _Lock.open;
       }
     } on LocalAuthException catch (e) {
@@ -95,7 +95,7 @@ class _AppLockState extends State<AppLock> {
               ),
               const SizedBox(height: 16),
               Text(
-                'Money',
+                'Spendable',
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.headlineSmall,
               ),
@@ -144,7 +144,7 @@ class FirstRun extends StatelessWidget {
         padding: const EdgeInsets.all(24),
         children: [
           const SizedBox(height: 48),
-          Text('Money', style: Theme.of(context).textTheme.headlineMedium),
+          Text('Spendable', style: Theme.of(context).textTheme.headlineMedium),
           const SizedBox(height: 16),
           const Text(
             'Works out what you can spend until your next salary from your bank and card SMS.\n\n'
