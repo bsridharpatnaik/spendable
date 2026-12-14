@@ -34,7 +34,8 @@ void main() {
   }
 
   void spend(int rupees, String merchant) {
-    final d = DateTime.now().toUtc().add(const Duration(hours: 5, minutes: 30));
+    // The date printed is the IST date of the time arrive() gives this row, so it matches near midnight too.
+    final d = DateTime.now().toUtc().subtract(Duration(seconds: 300 - rows.length)).add(const Duration(hours: 5, minutes: 30));
     final on = '${d.day.toString().padLeft(2, '0')}-${months[d.month - 1]}-${d.year % 100}';
     arrive('INR $rupees.00 spent using ICICI Bank Card XX6610 on $on on $merchant. Avl Limit: INR 1,00,000.00');
   }

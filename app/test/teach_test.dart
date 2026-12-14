@@ -207,6 +207,11 @@ void main() {
 
   testWidgets('spending counted by what you taught is marked', (tester) async {
     await show(tester, taught, Scaffold(body: ExpensesTab(taught)));
+    // The tab opens on today's month; the taught SMS are from October 2026.
+    for (var i = 0; i < 120 && find.text('Oct 2026').evaluate().isEmpty; i++) {
+      await tester.tap(find.byTooltip('Previous month'));
+      await tester.pumpAndSettle();
+    }
     expect(find.textContaining('Counted by what you taught'), findsNWidgets(2));
   });
 
