@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spendable: the idea</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#07130d);--ink:light-dark(#0b0b10,#e9f5ee);--mute:light-dark(#50565e,#a3b8ad);--band:light-dark(#00a862,#0f3d29);--mist:light-dark(#eafaf2,#0c1f16);--panel:light-dark(#fff,#0a1a12);--track:light-dark(#eef1f0,#16291f);--cut:light-dark(#d9432c,#ff7d66);--go:light-dark(#00a862,#19d488);--line:light-dark(#d5e3db,#1f3a2c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.amt,.n,.sn,.big{font-family:"Space Grotesk",Inter,sans-serif}
+h1{font-size:clamp(32px,5vw,52px);line-height:1.05;font-weight:700;margin:0 0 18px}
+h2{font-size:clamp(26px,3.6vw,40px);line-height:1.08;font-weight:700;margin:0 0 10px;max-width:26ch}
+h3{font-size:19px;line-height:1.2;font-weight:700;margin:0}
+p{margin:0}
+.sub{color:var(--mute);font-size:17px;max-width:60ch;margin-bottom:28px}
+.band{padding-block:clamp(32px,5vw,72px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+.mist{background:var(--mist)}
+.hero{background:var(--band)}
+.hero .wrap{display:grid;gap:clamp(24px,4vw,56px);align-items:center}
+.lead{font-size:clamp(17px,1.8vw,20px);max-width:34ch;margin-bottom:14px}
+.facts{list-style:none;padding:0;margin:0;display:grid;gap:6px;font-size:16px}
+.facts b{font-weight:600}
+.panel{margin:0;background:var(--panel);border-radius:14px;padding:clamp(16px,2.4vw,28px);box-shadow:0 18px 40px -24px rgba(0,0,0,.45)}
+.panel figcaption{font-size:13px;color:var(--mute);margin-top:14px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;padding-block:7px}
+.lab b{display:block;font-weight:600;font-size:15px}
+.lab span{display:block;font-size:13px;color:var(--mute);line-height:1.35}
+.amt{font-size:17px;font-weight:700;white-space:nowrap}
+.track{grid-column:1/-1;height:12px;position:relative;background:var(--track);border-radius:3px;margin-top:4px}
+.track i{position:absolute;top:0;bottom:0;border-radius:3px}
+.total i{background:var(--ink)}
+.cut i{background:var(--cut)}.cut .amt{color:var(--cut)}
+.spend{border-top:2px solid var(--ink);margin-top:6px;padding-top:12px}
+.spend i{background:var(--go)}.spend .amt{font-size:24px;color:var(--go)}.spend .lab b{font-size:17px}
+.owed i{border:2px dashed var(--go)}.owed .amt{color:var(--mute);font-weight:500}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:14px}
+.grp{background:var(--mist);border-radius:12px;padding:18px 18px 8px}
+.grp h3{display:flex;justify-content:space-between;gap:10px;margin-bottom:8px}
+.li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 12px;padding:9px 0;border-top:1px solid var(--line)}
+.li b{font-weight:600}
+.li small{grid-column:1/-1;color:var(--mute);font-size:13px;line-height:1.4}
+.n{font-weight:700;white-space:nowrap}
+.n.red{color:var(--cut)}.n.grn{color:var(--go)}
+.tl{display:grid;gap:4px;max-width:860px}
+.ev{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:4px 14px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.ev .d{font-family:"Space Grotesk",Inter,sans-serif;font-weight:700;font-size:18px}
+.ev .bar{height:10px;border-radius:3px;background:var(--cut);margin-top:6px}
+.ev.pay .n,.ev.pay .d{color:var(--go)}
+.tot{display:flex;flex-wrap:wrap;gap:8px 28px;margin-top:20px;font-size:17px}
+.tot b{font-family:"Space Grotesk",Inter,sans-serif;font-size:24px}
+.story{background:var(--mist);border-radius:12px;padding:20px}
+.sn{font-size:clamp(28px,3vw,36px);font-weight:700;line-height:1.1;color:var(--cut);margin-bottom:6px}
+.story h3{margin-bottom:6px}
+.story p{color:var(--mute);font-size:15px}
+.idea .wrap{display:grid;gap:clamp(28px,5vw,56px);align-items:start}
+.pts{list-style:none;margin:20px 0 0;padding:0;display:grid;gap:14px}
+.pts li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:12px;font-size:clamp(17px,1.7vw,19px);line-height:1.4}
+.pts li::before{content:"";width:14px;height:14px;margin-top:6px;border-radius:50%;background:var(--go)}
+.pts b{font-weight:600}
+.phones{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:24px}
+.phone{width:min(100%,320px);margin:0 auto;background:#0b0b10;border-radius:38px;padding:12px;box-shadow:0 30px 60px -30px rgba(0,0,0,.6)}
+.scr{background:#fff;color:#0b0b10;border-radius:28px;padding:26px 18px 20px;font-size:14px;min-height:100%}
+.scr .t{font-size:13px;color:#50565e}
+.scr .hd{font-family:"Space Grotesk",Inter,sans-serif;font-weight:700;font-size:20px;margin-bottom:10px}
+.big{font-size:44px;font-weight:700;line-height:1.05;color:#00a862;margin:4px 0}
+.scr .s2{font-size:13.5px;color:#50565e;margin-bottom:14px}
+.mini{list-style:none;margin:0 0 10px;padding:0}
+.mini li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 10px;padding:8px 0;border-top:1px solid #e3e8e5}
+.mini small{grid-column:1/-1;color:#6a7078;font-size:12.5px}
+.mini .cap{display:flex;justify-content:space-between;font-weight:600;padding-top:14px;border-top:0;color:#50565e}
+.alert{background:#fff4e5;border-radius:10px;padding:9px 12px;font-size:13px;margin-top:8px;line-height:1.35}
+.alert.ask{background:#eafaf2}
+.note{font-size:13px;color:var(--mute);margin-top:18px}
+@media(min-width:900px){.hero .wrap{grid-template-columns:minmax(0,5fr) minmax(0,6fr)}.idea .wrap{grid-template-columns:minmax(0,4fr) minmax(0,7fr)}}
+</style>
+</head>
+<body>
+
+<section class="band hero">
+  <div class="wrap">
+    <div>
+      <h1>My bank apps show ₹1,70,000. I can really spend ₹18,400.</h1>
+      <p class="lead">I'm salaried. My money sits in three bank accounts, three credit cards, an overdraft and udhaar with seven people. No app tells me what is actually mine to spend until salary.</p>
+      <ul class="facts">
+        <li><b>Salary:</b> ₹95,000 on the 1st</li>
+        <li><b>Today:</b> the 19th, 12 days to go</li>
+      </ul>
+    </div>
+    <figure class="panel" aria-label="How ₹1,70,000 shown in bank apps shrinks to ₹18,400 that is really free to spend">
+      <div class="row total"><div class="lab"><b>What my bank apps show</b><span>₹62,000 + ₹41,000 + ₹17,000 in savings, plus ₹50,000 overdraft "available"</span></div><div class="amt">₹1,70,000</div><div class="track"><i style="left:0;width:100%"></i></div></div>
+      <div class="row cut"><div class="lab"><b>Overdraft</b><span>Shown as available. It is the bank's money.</span></div><div class="amt">−₹50,000</div><div class="track"><i style="left:70.59%;width:29.41%"></i></div></div>
+      <div class="row cut"><div class="lab"><b>Card bills due before salary</b><span>₹22,000 on the 22nd, ₹12,500 on the 25th, ₹4,000 on the 28th</span></div><div class="amt">−₹38,500</div><div class="track"><i style="left:47.94%;width:22.65%"></i></div></div>
+      <div class="row cut"><div class="lab"><b>Card spends not billed yet</b><span>₹9,300 + ₹8,000 + ₹4,000, already spent</span></div><div class="amt">−₹21,300</div><div class="track"><i style="left:35.41%;width:12.53%"></i></div></div>
+      <div class="row cut"><div class="lab"><b>EMIs and auto-debits before salary</b><span>Loan EMI ₹15,200, SIP ₹5,000, electricity ₹3,000, mobile ₹1,600</span></div><div class="amt">−₹24,800</div><div class="track"><i style="left:20.82%;width:14.59%"></i></div></div>
+      <div class="row cut"><div class="lab"><b>Udhaar I must return</b><span>₹10,000 to Rohit by the 30th</span></div><div class="amt">−₹10,000</div><div class="track"><i style="left:14.94%;width:5.88%"></i></div></div>
+      <div class="row cut"><div class="lab"><b>Kept aside for health insurance</b><span>₹21,000 due in March, ₹7,000 a month</span></div><div class="amt">−₹7,000</div><div class="track"><i style="left:10.82%;width:4.12%"></i></div></div>
+      <div class="row spend"><div class="lab"><b>Really mine to spend</b><span>About ₹1,530 a day for 12 days</span></div><div class="amt">₹18,400</div><div class="track"><i style="left:0;width:10.82%"></i></div></div>
+      <div class="row owed"><div class="lab"><b>Friends owe me</b><span>Five people. Counts only when it arrives.</span></div><div class="amt">+₹14,500</div><div class="track"><i style="left:10.82%;width:8.53%"></i></div></div>
+      <figcaption>All names and numbers on this page are one example month.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2>My money today is spread over 14 places</h2>
+    <p class="sub">Three bank apps, three card apps, an overdraft, seven people and a few dates I have to remember.</p>
+    <div class="grid">
+      <div class="grp">
+        <h3><span>In my accounts</span></h3>
+        <div class="li"><b>Salary account</b><span class="n">₹62,000</span></div>
+        <div class="li"><b>Savings account 2</b><span class="n">₹41,000</span></div>
+        <div class="li"><b>Savings account 3</b><span class="n">₹17,000</span></div>
+        <div class="li"><b>Overdraft</b><span class="n red">₹50,000 used</span><small>Limit ₹1,00,000. The bank app shows "₹50,000 available", which looks like my money.</small></div>
+      </div>
+      <div class="grp">
+        <h3><span>On my cards</span></h3>
+        <div class="li"><b>Card 1</b><span class="n red">₹31,300</span><small>₹22,000 bill due on the 22nd, ₹9,300 not billed yet</small></div>
+        <div class="li"><b>Card 2</b><span class="n red">₹20,500</span><small>₹12,500 bill due on the 25th, ₹8,000 not billed yet</small></div>
+        <div class="li"><b>Card 3</b><span class="n red">₹8,000</span><small>₹4,000 bill due on the 28th, ₹4,000 not billed yet</small></div>
+      </div>
+      <div class="grp">
+        <h3><span>Friends owe me</span><span class="n grn">₹14,500</span></h3>
+        <div class="li"><b>Arjun</b><span class="n">₹3,200</span><small>His share of the Goa trip, 21 days ago</small></div>
+        <div class="li"><b>Karan</b><span class="n">₹3,200</span><small>His share of the Goa trip, 21 days ago</small></div>
+        <div class="li"><b>Neha</b><span class="n">₹1,600</span><small>Paid back half of her ₹3,200 trip share</small></div>
+        <div class="li"><b>Sameer</b><span class="n">₹1,500</span><small>Birthday dinner, 6 days ago</small></div>
+        <div class="li"><b>Vikram</b><span class="n">₹5,000</span><small>Long term: lent ₹20,000 in June, ₹15,000 back so far</small></div>
+      </div>
+      <div class="grp">
+        <h3><span>I owe</span><span class="n red">₹50,000</span></h3>
+        <div class="li"><b>Rohit</b><span class="n">₹10,000</span><small>Short term: promised by the 30th</small></div>
+        <div class="li"><b>My brother</b><span class="n">₹40,000</span><small>Long term: no fixed date, not due this month</small></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band mist">
+  <div class="wrap">
+    <h2>Before salary, ₹73,300 leaves in 8 payments</h2>
+    <p class="sub">The salary account looks healthy on the 19th. These are already spoken for.</p>
+    <div class="tl">
+      <div class="ev"><span class="d">22nd</span><div><b>Card 1 bill</b><div class="bar" style="width:100%"></div></div><span class="n red">−₹22,000</span></div>
+      <div class="ev"><span class="d">24th</span><div><b>Electricity</b><div class="bar" style="width:13.6%"></div></div><span class="n red">−₹3,000</span></div>
+      <div class="ev"><span class="d">25th</span><div><b>Personal loan EMI</b><div class="bar" style="width:69.1%"></div></div><span class="n red">−₹15,200</span></div>
+      <div class="ev"><span class="d">25th</span><div><b>Card 2 bill</b><div class="bar" style="width:56.8%"></div></div><span class="n red">−₹12,500</span></div>
+      <div class="ev"><span class="d">27th</span><div><b>Mobile and broadband</b><div class="bar" style="width:7.3%"></div></div><span class="n red">−₹1,600</span></div>
+      <div class="ev"><span class="d">28th</span><div><b>SIP</b><div class="bar" style="width:22.7%"></div></div><span class="n red">−₹5,000</span></div>
+      <div class="ev"><span class="d">28th</span><div><b>Card 3 bill</b><div class="bar" style="width:18.2%"></div></div><span class="n red">−₹4,000</span></div>
+      <div class="ev"><span class="d">30th</span><div><b>Return Rohit's money</b><div class="bar" style="width:45.5%"></div></div><span class="n red">−₹10,000</span></div>
+      <div class="ev pay"><span class="d">1st</span><div><b>Salary</b></div><span class="n">+₹95,000</span></div>
+    </div>
+    <div class="tot">
+      <span>Leaving before salary <b>₹73,300</b></span>
+      <span>Card spends already made for next bill <b>₹21,300</b></span>
+    </div>
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2>Where it goes wrong today</h2>
+    <p class="sub">Six things that happen to me every month, with this example's numbers.</p>
+    <div class="grid">
+      <div class="story"><p class="sn">₹1,70,000</p><h3>I feel rich</h3><p>The bank apps add up to ₹1,70,000, so I buy a ₹25,000 phone. Only ₹18,400 was free. I'm now ₹6,600 into next month's salary before it arrives.</p></div>
+      <div class="story"><p class="sn">₹8,000</p><h3>Friends' share is still out</h3><p>I paid ₹12,800 on my card for a Goa trip for four. My share was ₹3,200. Apps say I spent ₹12,800. Three weeks later ₹8,000 is still with friends, and the card bill wants all of it on the 22nd.</p></div>
+      <div class="story"><p class="sn">₹50,000</p><h3>"Available" but borrowed</h3><p>The overdraft shows ₹50,000 available. I have already used ₹50,000 of a ₹1,00,000 limit and pay interest on it. None of it is mine.</p></div>
+      <div class="story"><p class="sn">7 people</p><h3>Udhaar lives in my head</h3><p>Five people owe me ₹14,500, and I owe two people ₹50,000. Who paid back what is in WhatsApp chats and my memory.</p></div>
+      <div class="story"><p class="sn">₹44,000</p><h3>One payment, counted twice</h3><p>I pay Card 1's ₹22,000 from my salary account. The bank SMS says debited and the card SMS says received. Expense apps can show ₹44,000 of spending.</p></div>
+      <div class="story"><p class="sn">₹21,000</p><h3>Yearly bills ambush me</h3><p>Health insurance renews every March. Nothing reminds me to keep money aside, so it lands in a month that has no room for it.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band mist idea">
+  <div class="wrap">
+    <div>
+      <h2>The idea: one app that works it out for me</h2>
+      <ul class="pts">
+        <li><span><b>Reads my bank SMS by itself.</b> I don't type anything.</span></li>
+        <li><span><b>Shows one number:</b> what I can spend until salary, and per day.</span></li>
+        <li><span><b>Friends' money counts only when it arrives.</b> Until then it's shown on the side.</span></li>
+        <li><span><b>The overdraft is a backup,</b> never money I can spend.</span></li>
+        <li><span><b>Keeps track of udhaar</b> both ways, short and long term, and reminds me to ask for money back.</span></li>
+        <li><span><b>Warns me before card bills are due</b> and keeps money aside for yearly bills.</span></li>
+        <li><span><b>Counts each payment once,</b> even when the bank and the card both send an SMS.</span></li>
+        <li><span><b>Everything stays on my phone.</b> No sign-up, nothing uploaded.</span></li>
+      </ul>
+    </div>
+    <div>
+      <div class="phones">
+        <div class="phone" aria-label="Mock-up of the app's home screen">
+          <div class="scr">
+            <p class="t">Spendable until salary</p>
+            <p class="big">₹18,400</p>
+            <p class="s2">₹1,530 a day · salary in 12 days</p>
+            <ul class="mini">
+              <li><span>If friends pay you back</span><b>+₹14,500</b></li>
+              <li><span>Overdraft, as a backup</span><b>₹50,000</b><small>Not counted as yours</small></li>
+              <li><span>Kept aside for insurance</span><b>₹7,000</b></li>
+            </ul>
+            <div class="alert">Card 1 bill of ₹22,000 is due in 3 days</div>
+            <div class="alert">Loan EMI of ₹15,200 on the 25th</div>
+            <div class="alert ask">Arjun has owed you ₹3,200 for 3 weeks. Ask for it?</div>
+          </div>
+        </div>
+        <div class="phone" aria-label="Mock-up of the app's people screen">
+          <div class="scr">
+            <p class="hd">People</p>
+            <ul class="mini">
+              <li class="cap"><span>To collect</span><span>₹14,500</span></li>
+              <li><span>Arjun</span><b>₹3,200</b><small>Goa trip · 21 days</small></li>
+              <li><span>Karan</span><b>₹3,200</b><small>Goa trip · 21 days</small></li>
+              <li><span>Neha</span><b>₹1,600</b><small>Goa trip · paid ₹1,600 of ₹3,200</small></li>
+              <li><span>Sameer</span><b>₹1,500</b><small>Birthday dinner · 6 days</small></li>
+              <li><span>Vikram</span><b>₹5,000</b><small>Lent ₹20,000 in June · ₹15,000 back</small></li>
+              <li class="cap"><span>I owe</span><span>₹50,000</span></li>
+              <li><span>Rohit</span><b>₹10,000</b><small>Return by the 30th</small></li>
+              <li><span>Brother</span><b>₹40,000</b><small>No fixed date</small></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <p class="note">Phone screens are mock-ups of this example.</p>
+    </div>
+  </div>
+</section>
+
+</body>
+</html>
